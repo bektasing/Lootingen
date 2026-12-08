@@ -1,0 +1,57 @@
+# Python environments
+.venv/
+venv/
+env/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Runtime settings, profiles, sessions & local state
+settings.json
+profiles.json
+sessions.json
+session_*.json
+stats*.json
+*.local.json
+*.state.json
+
+# Debug & log artifacts
+debug_live/
+debug_crops/
+logs/
+*.log
+*.out
+screencap*.png
+tmp_*.png
+tmp_*.jpg
+debug_*.png
+debug_*.jpg
+
+# Build & packaging artifacts
+build/
+dist/
+*.egg-info/
+
+# Local binaries & runtime screenshots (do NOT ignore docs/screenshots/)
+bin/
+/screenshots/
+tests/fixtures/
+scrcpy-server*
+
+# Environment & IDE files
+.env
+.env.*
+.vscode/
+.idea/
+*.swp
+*.tmp

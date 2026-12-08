@@ -1,0 +1,129 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Download Android platform-tools and scrcpy
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path bin | Out-Null
+          $tmpDir = Join-Path $env:RUNNER_TEMP "lootingen-bins"
+          New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+
+          $ptZip = Join-Path $tmpDir "platform-tools-latest-windows.zip"
+          Invoke-WebRequest -Uri "https://dl.google.com/android/repository/platform-tools-latest-windows.zip" -OutFile $ptZip
+          $ptOut = Join-Path $tmpDir "platform-tools"
+          Expand-Archive -Path $ptZip -DestinationPath $ptOut -Force
+          foreach ($name in @("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll")) {
+            Copy-Item -Path (Join-Path $ptOut "platform-tools\$name") -Destination (Join-Path "bin" $name) -Force
+          }
+
+          $scZip = Join-Path $tmpDir "scrcpy-win64-v3.1.zip"
+          Invoke-WebRequest -Uri "https://github.com/Genymobile/scrcpy/releases/download/v3.1/scrcpy-win64-v3.1.zip" -OutFile $scZip
+          $scOut = Join-Path $tmpDir "scrcpy"
+          Expand-Archive -Path $scZip -DestinationPath $scOut -Force
+          $scRoot = Get-ChildItem -Path $scOut -Directory | Select-Object -First 1
+          foreach ($item in (Get-ChildItem -Path $scRoot.FullName -File)) {
+            if ($item.Name -in @("scrcpy.exe", "scrcpy-server") -or $item.Extension -eq ".dll") {
+              $dest = Join-Path "bin" $item.Name
+              if (-not (Test-Path $dest)) {
+                Copy-Item -Path $item.FullName -Destination $dest
+              }
+            }
+          }
+          Get-ChildItem -Path bin
+
+      - name: Build Windows bundle with PyInstaller
+        run: pyinstaller --noconfirm Lootingen.spec
+
+      - name: Package Windows release zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Compress-Archive -Path "dist/Lootingen/*" -DestinationPath "Lootingen-windows-x64.zip" -Force
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lootingen-windows-x64
+          path: Lootingen-windows-x64.zip
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Install Android platform-tools and scrcpy via Homebrew
+        run: |
+          brew install android-platform-tools scrcpy
+          mkdir -p bin
+          cp "$(which adb)" bin/adb
+          cp "$(which scrcpy)" bin/scrcpy
+          cp "$(brew --prefix)/share/scrcpy/scrcpy-server" bin/scrcpy-server
+          chmod +x bin/adb bin/scrcpy
+          ls -la bin
+
+      - name: Build macOS bundle with PyInstaller
+        run: pyinstaller --noconfirm Lootingen.spec
+
+      - name: Package macOS release zip
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent dist/Lootingen.app Lootingen-macos-arm64.zip
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lootingen-macos-arm64
+          path: Lootingen-macos-arm64.zip
+
+  release:
+    needs: [build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-artifacts/*.zip
+          generate_release_notes: true
